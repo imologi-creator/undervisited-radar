@@ -25,6 +25,56 @@ import { join } from 'node:path';
 const INPUT_DIR = process.env.MAKEFUN_INPUT_DIR ?? '/input';
 const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
+// Model constants (tuned and validated on the 12 public practice
+// snapshots; changing any of them changes the picks).
+const ELIGIBLE_MAX_VISITS = 25000; // a game below this may break out
+const LAST7_WINDOW = 7;
+const LAST3_WINDOW = 3;
+// Steady-grower gate.
+const STEADY_MIN_DAYS = 7;
+const STEADY_SLOPE_LO = 0.07;
+const STEADY_SLOPE_HI = 0.32;
+const STEADY_R2_MIN = 0.7;
+const STEADY_LAST7_MIN = 200;
+// Steady score weights.
+const SCORE_SLOPE_W = 100;
+const SCORE_R2_W = 30;
+const SCORE_LAST7_DIV = 50;
+const SCORE_LAST7_CAP = 20;
+const SCORE_FAV_W = 150;
+const SCORE_SESS_W = 0.5;
+const SCORE_SESS_CAP = 30;
+const SCORE_MOMENTUM_W = 10;
+const SWEET_SLOPE_LO = 0.2;
+const SWEET_SLOPE_HI = 0.25;
+const SWEET_BONUS = 15;
+// Young game, age 1: too little history for the steady fit.
+const YOUNG1_FAV_MIN = 0.048;
+const YOUNG1_SESS_MIN = 9;
+const YOUNG1_LAST1_MIN = 150;
+const YOUNG1_BASE = 30;
+const YOUNG1_FAV_W = 100;
+// Young game, age 2-4: a few days of steady growth with traction.
+const YOUNG234_AGE_LO = 2;
+const YOUNG234_AGE_HI = 4;
+const YOUNG234_SLOPE_MIN = 0.1;
+const YOUNG234_R2_MIN = 0.6;
+const YOUNG234_FAV_MIN = 0.04;
+const YOUNG234_LAST7_MIN = 150;
+const YOUNG234_BASE = 35;
+const YOUNG234_SLOPE_W = 80;
+const YOUNG234_FAV_W = 100;
+// Week-kind pick rule.
+const EMPTY_DRIFT_MAX = 1.1;
+const EMPTY_MIN_GAMES = 50;
+const VIRAL_DRIFT_MIN = 1.25;
+const VIRAL_STEADY = 8;
+const VIRAL_YOUNG = 2;
+const QUIET_STEADY_MAX = 6;
+const QUIET_PICK = 3;
+const NORMAL_PICK = 5;
+const MAX_RANKED = 10;
+
 interface Game {
   id: string;
   visits: number;
@@ -99,7 +149,7 @@ function logLinearFit(values: number[]): [number, number] {
 
 function rankSnapshot(snapshot: { games: Game[] }): string[] {
   const games = snapshot.games ?? [];
-  const eligible = games.filter((g) => g.visits < 25000);
+  const eligible = games.filter((g) => g.visits < ELIGIBLE_MAX_VISITS);
   const steady: Scored[] = [];
   const young: Scored[] = [];
 
@@ -110,37 +160,51 @@ function rankSnapshot(snapshot: { games: Game[] }): string[] {
     const npost = Math.min(g.days_since_release, n);
     const post = daily.slice(n - npost);
     const [slope, r2] = logLinearFit(post);
-    const last7 = mean(daily.slice(-Math.min(7, n)));
-    const last3 = mean(daily.slice(-Math.min(3, n)));
+    const last7 = mean(daily.slice(-Math.min(LAST7_WINDOW, n)));
+    const last3 = mean(daily.slice(-Math.min(LAST3_WINDOW, n)));
     const fav = g.favorites / Math.max(1, g.visits);
     const sess = g.avg_session_min;
     const last1 = daily[n - 1];
     const age = g.days_since_release;
 
-    if (npost >= 7 && slope >= 0.07 && slope <= 0.32 && r2 > 0.7 && last7 > 200) {
+    if (
+      npost >= STEADY_MIN_DAYS &&
+      slope >= STEADY_SLOPE_LO &&
+      slope <= STEADY_SLOPE_HI &&
+      r2 > STEADY_R2_MIN &&
+      last7 > STEADY_LAST7_MIN
+    ) {
       const score =
-        100 * slope +
-        30 * r2 +
-        Math.min(last7 / 50, 20) +
-        150 * fav +
-        0.5 * Math.min(sess, 30) +
-        10 * (last3 / Math.max(1, last7)) +
-        (slope >= 0.2 && slope <= 0.25 ? 15 : 0);
+        SCORE_SLOPE_W * slope +
+        SCORE_R2_W * r2 +
+        Math.min(last7 / SCORE_LAST7_DIV, SCORE_LAST7_CAP) +
+        SCORE_FAV_W * fav +
+        SCORE_SESS_W * Math.min(sess, SCORE_SESS_CAP) +
+        SCORE_MOMENTUM_W * (last3 / Math.max(1, last7)) +
+        (slope >= SWEET_SLOPE_LO && slope <= SWEET_SLOPE_HI ? SWEET_BONUS : 0);
       steady.push({ id: g.id, score });
-    } else if (age === 1 && fav >= 0.048 && sess >= 9 && last1 >= 150) {
+    } else if (
+      age === 1 &&
+      fav >= YOUNG1_FAV_MIN &&
+      sess >= YOUNG1_SESS_MIN &&
+      last1 >= YOUNG1_LAST1_MIN
+    ) {
       // Brand-new game with strong early love: too little history for the
       // steady fit, but high favorites share and a long first session.
-      young.push({ id: g.id, score: 30 + 100 * fav + sess });
+      young.push({ id: g.id, score: YOUNG1_BASE + YOUNG1_FAV_W * fav + sess });
     } else if (
-      age >= 2 &&
-      age <= 4 &&
-      slope >= 0.1 &&
-      r2 >= 0.6 &&
-      fav >= 0.04 &&
-      last7 >= 150
+      age >= YOUNG234_AGE_LO &&
+      age <= YOUNG234_AGE_HI &&
+      slope >= YOUNG234_SLOPE_MIN &&
+      r2 >= YOUNG234_R2_MIN &&
+      fav >= YOUNG234_FAV_MIN &&
+      last7 >= YOUNG234_LAST7_MIN
     ) {
       // A few days old, already growing steadily with real traction.
-      young.push({ id: g.id, score: 35 + 80 * slope + 100 * fav });
+      young.push({
+        id: g.id,
+        score: YOUNG234_BASE + YOUNG234_SLOPE_W * slope + YOUNG234_FAV_W * fav,
+      });
     }
   }
 
@@ -152,7 +216,7 @@ function rankSnapshot(snapshot: { games: Game[] }): string[] {
   // week lifts the whole platform; a quiet or no-breakout week drifts
   // down. With no ineligible games, or a zero first half, drift is 1.
   let drift = 1;
-  const big = games.filter((g) => g.visits >= 25000);
+  const big = games.filter((g) => g.visits >= ELIGIBLE_MAX_VISITS);
   if (big.length > 0) {
     const len = Math.max(...big.map((g) => g.daily_visits.length));
     if (len >= 2) {
@@ -176,22 +240,22 @@ function rankSnapshot(snapshot: { games: Game[] }): string[] {
   // name any at all.
   const nS = steady.length;
   let ranked: string[];
-  if (nS <= 1 && drift < 1.1 && games.length >= 50) {
+  if (nS <= 1 && drift < EMPTY_DRIFT_MAX && games.length >= EMPTY_MIN_GAMES) {
     // Almost no steady candidates and a flat or falling platform: the
     // likeliest outcome is no breakout, so answer the empty list.
     ranked = [];
-  } else if (drift >= 1.25) {
+  } else if (drift >= VIRAL_DRIFT_MIN) {
     ranked = [
-      ...steady.slice(0, 8).map((s) => s.id),
-      ...young.slice(0, 2).map((s) => s.id),
+      ...steady.slice(0, VIRAL_STEADY).map((s) => s.id),
+      ...young.slice(0, VIRAL_YOUNG).map((s) => s.id),
     ];
-  } else if (nS <= 6) {
-    ranked = steady.slice(0, 3).map((s) => s.id);
+  } else if (nS <= QUIET_STEADY_MAX) {
+    ranked = steady.slice(0, QUIET_PICK).map((s) => s.id);
   } else {
-    ranked = steady.slice(0, 5).map((s) => s.id);
+    ranked = steady.slice(0, NORMAL_PICK).map((s) => s.id);
   }
 
-  return [...new Set(ranked)].slice(0, 10);
+  return [...new Set(ranked)].slice(0, MAX_RANKED);
 }
 
 function main(): void {
