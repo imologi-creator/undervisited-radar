@@ -76,6 +76,45 @@ MAKEFUN_INPUT_DIR=./input MAKEFUN_OUTPUT_DIR=./output node main.ts
 The three no-breakout weeks (p10–p12) are answered with empty lists,
 which is the correct answer for them.
 
+## Verification
+
+To reproduce the practice scores, run the entry over the kit's 13
+practice snapshots and score each answer with the kit's checker
+(`examples/reference/checker/pack/main.ts` in the unpacked kit):
+
+```sh
+KIT=/home/hatch/workspace/makefun/undervisited-radar-kit-fresh/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4-kit
+MAKEFUN_INPUT_DIR=$KIT/examples/input MAKEFUN_OUTPUT_DIR=./output node main.ts
+for f in $KIT/examples/input/*.in; do
+  id=$(basename "$f" .in)
+  node $KIT/examples/reference/checker/pack/main.ts "$f" $KIT/examples/reference/$id.out ./output/$id.out
+done
+```
+
+Each checker call prints the case's score and exits 0 when it passes.
+The bar is 0.4 on every practice case (1.0 on the example):
+
+| case | score |
+| ---- | ----- |
+| ex1 | 1.0000 |
+| p01 | 0.4693 |
+| p02 | 0.4693 |
+| p03 | 0.5531 |
+| p04 | 0.5148 |
+| p05 | 0.5531 |
+| p06 | 0.5307 |
+| p07 | 0.7354 |
+| p08 | 0.8630 |
+| p09 | 0.7878 |
+| p10 | 1.0000 |
+| p11 | 1.0000 |
+| p12 | 1.0000 |
+
+All 13 pass. The same scores come out of the kit's `grade-local`
+(`node cli/makefun.mjs grade-local --kit . --bot <repository>`, run
+from inside the unpacked kit), which grades the entry the way the
+server's dev grade does.
+
 ## Limitations
 
 - **Invisible risers.** A small minority of the practice breakouts —
