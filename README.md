@@ -76,6 +76,27 @@ MAKEFUN_INPUT_DIR=./input MAKEFUN_OUTPUT_DIR=./output node main.ts
 The three no-breakout weeks (p10–p12) are answered with empty lists,
 which is the correct answer for them.
 
+## Limitations
+
+- **Invisible risers.** A small minority of the practice breakouts —
+  about 8 of 68 — are flat at snapshot time: no growth, no favorites
+  spike, nothing to separate them from the hundreds of games that stay
+  small. No signal in the snapshot can predict them, so the model
+  accepts missing those rather than chasing noise and naming
+  look-alikes instead.
+- **The empty-list bet cuts both ways.** On weeks the model reads as
+  no-breakout (almost no steady candidates and a flat or falling
+  platform) it answers with the empty list. That is the right call when
+  the odds say nothing breaks out, but if a breakout does happen that
+  week anyway, the empty list scores 0 — the model trades a possible
+  small score for a likely perfect one.
+- **Calibrated to simulated snapshots.** The thresholds and the pick
+  rule were fitted to this competition's simulated snapshots, not to
+  real Roblox data, so a hidden week shaped unlike any practice week
+  can surprise it. A viral week can also hold more breakouts (11–18)
+  than the 10 names the entry is allowed to give, so even a perfect
+  read cannot catch them all.
+
 ## License
 
 MIT — see `LICENSE`.
