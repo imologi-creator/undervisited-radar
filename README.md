@@ -1,39 +1,81 @@
-# Undervisited Radar — Rank the Next Roblox Breakout
+# Undervisited Radar
 
-Reads one snapshot of Roblox game records and writes a ranked list of at
-most 10 eligible games (under 25,000 total visits) most likely to pass
-100,000 visits within 30 days of the snapshot.
+[![Undervisited Radar](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
+[![Rank](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/imologi-creator/undervisited-radar/rank.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
+[![Reward](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/imologi-creator/undervisited-radar/reward.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
 
-## Model
+A forecaster that reads one snapshot of Roblox game records and ranks the
+small games — under 25,000 visits — most likely to pass 100,000 visits
+within the 30 days after the snapshot. It is a single dependency-free
+`main.ts` for Node 22, offline and deterministic.
 
-- **Post-release growth fit only.** A game's daily visits before its release
-  are zeros, which inflate naive log-slopes. The fit uses only the
-  post-release days: a log-linear regression of `log(daily + 1)` on the day
-  index, giving a slope and R².
-- **Steady growers.** A game is a candidate when it has at least 7
-  post-release days, slope between 0.07 and 0.32, R² above 0.7, and a
-  last-7-day mean above 200 visits/day. Its score rewards slope, fit
-  quality, volume, favorites share, session length, and a last-3-days
-  lead over the last 7 days. Fading launches (a huge first day, then
-  decline) fail this filter, and an exponential projection is not used —
-  it ranks those fading launches first.
-- **Young launches.** Age-1 games with strong favorites and sessions, and
-  age 2–4 games with a fast, clean early rise, get their own smaller
-  candidate lists.
-- **Week kind.** The platform drift — the per-day median daily visits of
-  the established (25,000+ visits) games, second half vs first half —
-  tells a viral week from a flat or quiet one. In a viral week the entry
-  picks more games (top 8 steady + top 2 young); otherwise top 3 or top 5
-  steady. When steady candidates are scarce and the platform is flat or
-  down, the likeliest outcome is that nothing breaks out, so the entry
-  answers with an empty list.
+## How it works
 
-## Run locally
+- **Post-release growth fit.** For each game it fits a log-linear
+  regression of `log(daily + 1)` on the day index, using only the days
+  since the game's release. Pre-release zeros would inflate a naive
+  slope, so they are left out; fading launches (a huge first day, then
+  decline) are filtered out by the steady test below.
+- **Steady-grower filter and score.** A game counts as a steady grower
+  when its fitted slope is 0.07–0.32, its R² is above 0.7, and its
+  last-7-day mean is above 200 daily visits. Steady games score
+  `100·slope + 30·R² + min(last7/50, 20) + 150·favorites share
+  + 0.5·min(session, 30) + 10·(last3/last7)`, plus 15 when the slope
+  sits in the sweet spot 0.20–0.25. Favorites share and session length
+  signal staying power; a last 3 days ahead of the last 7 earns a
+  small bonus.
+- **Young-game paths.** Games too new for a 7-day fit get their own
+  gates: day-1 games with a high favorites share, long sessions and a
+  strong last day, and age 2–4 games with a decent slope, R² and
+  favorites share.
+- **Platform drift and the week-kind pick rule.** The per-day median
+  daily visits of the established games (25,000 visits or more),
+  second half over first half, shows what kind of week the snapshot
+  is. A viral week takes 8 steady picks plus 2 young ones; a week
+  with few steady candidates takes only the top 3; otherwise it takes
+  the top 5. When steady candidates are nearly absent and the
+  platform is flat or down, the likeliest outcome is that nothing
+  breaks out, so it answers with the empty list — which scores 1 on a
+  no-breakout week and 0 otherwise, the right bet when the odds say
+  no breakout.
+
+## Input and output
+
+For each `*.in` file in `MAKEFUN_INPUT_DIR` (default `/input`) it reads
+the snapshot JSON and writes `<id>.out` with `{"ranked": [...]}` into
+`MAKEFUN_OUTPUT_DIR` (default `/output`). The list holds at most 10 ids,
+only of eligible games (visits under 25,000), best pick first, ties
+broken by id ascending.
+
+## Run it
 
 ```sh
-MAKEFUN_INPUT_DIR=./in MAKEFUN_OUTPUT_DIR=./out node main.ts
+MAKEFUN_INPUT_DIR=./input MAKEFUN_OUTPUT_DIR=./output node main.ts
 ```
 
-For each `*.in` file in the input directory it writes `<id>.out` with
-`{"ranked": [...]}` into the output directory. Node 22+, no dependencies,
-no network, deterministic.
+## Practice results
+
+13 of 13 public cases pass (bar 0.4, except the example at 1.0):
+
+| case | score |
+| ---- | ----- |
+| ex1 | 1.0000 |
+| p01 | 0.4693 |
+| p02 | 0.4693 |
+| p03 | 0.5531 |
+| p04 | 0.5148 |
+| p05 | 0.5531 |
+| p06 | 0.5307 |
+| p07 | 0.7354 |
+| p08 | 0.8630 |
+| p09 | 0.7878 |
+| p10 | 1.0000 |
+| p11 | 1.0000 |
+| p12 | 1.0000 |
+
+The three no-breakout weeks (p10–p12) are answered with empty lists,
+which is the correct answer for them.
+
+## License
+
+MIT — see `LICENSE`.
