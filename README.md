@@ -78,9 +78,9 @@ which is the correct answer for them.
 
 ## Verification
 
-To reproduce the practice scores, run the entry over the kit's 13
-practice snapshots and score each answer with the kit's checker
-(`examples/reference/checker/pack/main.ts` in the unpacked kit):
+Run the entry over the kit's 13 practice snapshots, then score each
+answer with the kit's checker (`examples/reference/checker/pack/main.ts`
+in the unpacked kit):
 
 ```sh
 KIT=/home/hatch/workspace/makefun/undervisited-radar-kit-fresh/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4-kit
@@ -91,29 +91,25 @@ for f in $KIT/examples/input/*.in; do
 done
 ```
 
-Each checker call prints the case's score and exits 0 when it passes.
-The bar is 0.4 on every practice case (1.0 on the example):
+Each checker call prints the case's score and exits 0 on a pass; the
+bar is 0.4 on every practice case (1.0 on the example). All 13 pass,
+with the scores listed under Practice results above. The same scores
+come out of the kit's `grade-local` (`node cli/makefun.mjs grade-local
+--kit . --bot <repository>`, run from inside the unpacked kit), which
+grades the entry the way the server's dev grade does.
 
-| case | score |
-| ---- | ----- |
-| ex1 | 1.0000 |
-| p01 | 0.4693 |
-| p02 | 0.4693 |
-| p03 | 0.5531 |
-| p04 | 0.5148 |
-| p05 | 0.5531 |
-| p06 | 0.5307 |
-| p07 | 0.7354 |
-| p08 | 0.8630 |
-| p09 | 0.7878 |
-| p10 | 1.0000 |
-| p11 | 1.0000 |
-| p12 | 1.0000 |
+As a last step, run the kit's own entry check from inside the
+unpacked kit:
 
-All 13 pass. The same scores come out of the kit's `grade-local`
-(`node cli/makefun.mjs grade-local --kit . --bot <repository>`, run
-from inside the unpacked kit), which grades the entry the way the
-server's dev grade does.
+```sh
+node cli/makefun.mjs check --repo <repository>
+```
+
+Expected result: 5 passed, 0 failed, 16 skipped, 5 checked at
+submission. The 16 skipped checks are transcript-gate checks that
+only run at submission, and the 5 submission-time items (public repo,
+owner, creation time, pushed commit, duplicate snapshot) are checked
+when the entry is submitted.
 
 ## Limitations
 
